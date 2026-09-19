@@ -14,7 +14,19 @@ torch.utils.data.DataLoader.
 """
 
 from src.federated.client_update import ClientUpdate
+from src.federated.validation import (
+    ValidationResult,
+    validate_client_update,
+    validate_model_version,
+    validate_round_id,
+    validate_state_dict_structure,
+)
 
 __all__ = [
     "ClientUpdate",
+    "ValidationResult",
+    "validate_client_update",
+    "validate_model_version",
+    "validate_round_id",
+    "validate_state_dict_structure",
 ]
