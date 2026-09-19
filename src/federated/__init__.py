@@ -16,6 +16,11 @@ torch.utils.data.DataLoader.
 from src.federated.client import FederatedClient, ZKPProverProtocol
 from src.federated.client_update import ClientUpdate
 from src.federated.fedavg import fed_avg
+from src.federated.server import (
+    FederatedServer,
+    RoundResult,
+    ZKPVerifierProtocol,
+)
 from src.federated.validation import (
     ValidationResult,
     validate_client_update,
@@ -27,8 +32,11 @@ from src.federated.validation import (
 __all__ = [
     "ClientUpdate",
     "FederatedClient",
+    "FederatedServer",
+    "RoundResult",
     "ValidationResult",
     "ZKPProverProtocol",
+    "ZKPVerifierProtocol",
     "fed_avg",
     "validate_client_update",
     "validate_model_version",
