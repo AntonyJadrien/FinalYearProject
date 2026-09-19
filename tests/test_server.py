@@ -182,3 +182,81 @@ def test_server_evaluation_metric_tracking():
     result = server.process_round([upd])
     assert "loss" in result.server_eval_metrics
     assert "accuracy" in result.server_eval_metrics
+
+
+def test_server_with_real_zkp_verifier(tmp_path):
+    """Verify that FederatedServer works with the real cryptographic ZKPVerifier."""
+    import json
+    from src.zkp.config import ZKPConfig
+    from src.zkp.prover import ZKPProver
+    from src.zkp.verifier import ZKPVerifier
+
+    model = MockModel()
+    server_model = MockModel()
+    prover = ZKPProver(artifacts_dir=tmp_path / "zkp_server_test", config=ZKPConfig(scale=7))
+
+    # Generate real proof for client-1
+    real_proof_path = prover.generate_proof(
+        model=model,
+        client_id="c1",
+        round_id=1,
+        witness_data=torch.randn(1, 10, 41),
+        input_shape=(1, 10, 41),
+    )
+
+    # Create tampered proof for client-2
+    tampered_path = tmp_path / "zkp_server_test" / "proof_c2_r1.json"
+    with open(real_proof_path, "r", encoding="utf-8") as f:
+        tampered_data = json.load(f)
+    if "proof" in tampered_data:
+        tampered_data["proof"] = [0] * len(tampered_data["proof"])
+    else:
+        tampered_data["tampered"] = True
+    with open(tampered_path, "w", encoding="utf-8") as f:
+        json.dump(tampered_data, f)
+
+    real_verifier = ZKPVerifier(
+        settings_path=prover.paths.settings_path,
+        vk_path=prover.paths.vk_path,
+        srs_path=prover.paths.srs_path,
+    )
+
+    server = FederatedServer(
+        model=server_model,
+        initial_round=1,
+        min_clients_for_aggregation=1,
+        verifier=real_verifier,
+    )
+
+    init_params = server.get_global_parameters()
+    upd1_state = {k: v.clone() + 0.5 for k, v in init_params.items()}
+    upd2_state = {k: v.clone() + 99.0 for k, v in init_params.items()}
+
+    upd1 = ClientUpdate(
+        client_id="c1",
+        round_id=1,
+        model_version="global-v1",
+        state_dict=upd1_state,
+        num_samples=100,
+        proof_path=real_proof_path,
+    )
+    upd2 = ClientUpdate(
+        client_id="c2",
+        round_id=1,
+        model_version="global-v1",
+        state_dict=upd2_state,
+        num_samples=100,
+        proof_path=tampered_path,
+    )
+
+    result = server.process_round([upd1, upd2])
+
+    assert result.aggregation_performed is True
+    assert result.accepted_clients == ["c1"]
+    assert "c2" in result.rejected_clients
+    assert "ZKP verification failed" in result.rejected_clients["c2"]
+    # Aggregated weight must reflect ONLY c1
+    new_params = server.get_global_parameters()
+    expected_weight = init_params["fc.weight"] + 0.5
+    assert torch.allclose(new_params["fc.weight"], expected_weight)
+
