@@ -13,6 +13,7 @@ torch.nn.Module via state_dict() / load_state_dict() and any
 torch.utils.data.DataLoader.
 """
 
+from src.federated.client import FederatedClient, ZKPProverProtocol
 from src.federated.client_update import ClientUpdate
 from src.federated.fedavg import fed_avg
 from src.federated.validation import (
@@ -25,7 +26,9 @@ from src.federated.validation import (
 
 __all__ = [
     "ClientUpdate",
+    "FederatedClient",
     "ValidationResult",
+    "ZKPProverProtocol",
     "fed_avg",
     "validate_client_update",
     "validate_model_version",
