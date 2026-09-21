@@ -34,7 +34,7 @@ class ModelConfig:
         class_mapping (Dict[int, str]): Mapping from class index to label string.
     """
 
-    input_dim: int = 41
+    input_dim: int = 122
     seq_len: int = 10
     proj_dim: int = 64
     hidden_dim: int = 64

@@ -32,3 +32,6 @@ logs/
 # ZKP generated files
 proofs/
 compiled/
+
+# Generated ZKP artifacts
+artifacts/
