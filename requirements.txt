@@ -9,3 +9,5 @@ flwr
 onnx
 ezkl
 pytest
+onnxscript
+onnxruntime
