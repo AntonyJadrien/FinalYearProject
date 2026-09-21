@@ -8,3 +8,5 @@ seaborn
 flwr
 onnx
 ezkl
+onnxscript
+onnxruntime
