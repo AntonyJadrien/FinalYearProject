@@ -11,3 +11,6 @@ ezkl
 pytest
 onnxscript
 onnxruntime
+streamlit
+scapy
+psutil

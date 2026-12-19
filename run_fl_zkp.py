@@ -15,7 +15,6 @@ from src.models.intrusion_model import IntrusionModel
 from src.federated.client import FederatedClient
 from src.federated.server import FederatedServer
 
-from src.zkp.prover import ZKPProver
 from src.zkp.verifier import ZKPVerifier
 
 
@@ -28,25 +27,55 @@ SEED = 42
 NUM_CLIENTS = 5
 ALPHA = 0.5
 
-# Small smoke-test size
-SAMPLES_PER_CLIENT = 256
+# Number of tabular samples used from each client
+SAMPLES_PER_CLIENT = 5000
 
 SEQ_LEN = 10
-BATCH_SIZE = 32
+BATCH_SIZE = 64
 
-LOCAL_EPOCHS = 1
+# Local training configuration
+LOCAL_EPOCHS = 3
 LEARNING_RATE = 1e-3
 
 NUM_CLASSES = 5
 
-# Existing successfully generated ZKP artifacts
-ZKP_ARTIFACT_DIR = Path("artifacts/zkp_real_fixed")
-ZKP_PROOF = ZKP_ARTIFACT_DIR / "proof_full_model_fixed_r1.json"
 
-# ZKP artifacts used by the verifier
-ZKP_SETTINGS = ZKP_ARTIFACT_DIR / "settings.json"
-ZKP_VK = ZKP_ARTIFACT_DIR / "key.vk"
-ZKP_SRS = ZKP_ARTIFACT_DIR / "kzg.srs"
+# ============================================================
+# ZKP ARTIFACTS
+# ============================================================
+
+ZKP_ARTIFACT_DIR = Path(
+    "artifacts/zkp_real_fixed"
+)
+
+ZKP_PROOF = (
+    ZKP_ARTIFACT_DIR
+    / "proof_full_model_fixed_r1.json"
+)
+
+ZKP_SETTINGS = (
+    ZKP_ARTIFACT_DIR
+    / "settings.json"
+)
+
+ZKP_VK = (
+    ZKP_ARTIFACT_DIR
+    / "key.vk"
+)
+
+ZKP_SRS = (
+    ZKP_ARTIFACT_DIR
+    / "kzg.srs"
+)
+
+
+# ============================================================
+# GLOBAL MODEL CHECKPOINT
+# ============================================================
+
+GLOBAL_MODEL_PATH = Path(
+    "artifacts/global_model.pt"
+)
 
 
 # ============================================================
@@ -61,8 +90,17 @@ torch.manual_seed(SEED)
 # ============================================================
 
 print("=" * 70)
-print("FEDERATED LEARNING + ZKP SMOKE EXPERIMENT")
+print("FEDERATED LEARNING + ZKP EXPERIMENT")
 print("=" * 70)
+
+print(f"Clients             : {NUM_CLIENTS}")
+print(f"Dirichlet alpha     : {ALPHA}")
+print(f"Samples/client      : {SAMPLES_PER_CLIENT}")
+print(f"Sequence length     : {SEQ_LEN}")
+print(f"Batch size          : {BATCH_SIZE}")
+print(f"Local epochs        : {LOCAL_EPOCHS}")
+print(f"Learning rate       : {LEARNING_RATE}")
+print(f"Classes             : {NUM_CLASSES}")
 
 
 # ============================================================
@@ -79,18 +117,30 @@ train_df = pd.read_csv(
     names=NSL_KDD_COLUMNS,
 )
 
-X, y = preprocessor.fit_transform(train_df)
+X, y = preprocessor.fit_transform(
+    train_df
+)
 
-print(f"Preprocessed features : {X.shape}")
-print(f"Labels                : {y.shape}")
-print(f"Feature dimension     : {X.shape[1]}")
+print(
+    f"Preprocessed features : {X.shape}"
+)
+
+print(
+    f"Labels                : {y.shape}"
+)
+
+print(
+    f"Feature dimension     : {X.shape[1]}"
+)
 
 
 # ============================================================
 # 2. CREATE NON-IID CLIENT PARTITIONS
 # ============================================================
 
-print("\n[2/6] Creating Non-IID client partitions...")
+print(
+    "\n[2/6] Creating Non-IID client partitions..."
+)
 
 client_data = partition_non_iid(
     features=X,
@@ -101,6 +151,7 @@ client_data = partition_non_iid(
 )
 
 for client_id, (client_x, client_y) in client_data.items():
+
     print(
         f"{client_id}: "
         f"{len(client_y)} tabular samples"
@@ -108,32 +159,52 @@ for client_id, (client_x, client_y) in client_data.items():
 
 
 # ============================================================
-# 3. BUILD ORDERED SEQUENCES FOR EACH CLIENT
+# 3. BUILD ORDERED SEQUENCES
 # ============================================================
 
-print("\n[3/6] Building ordered sequences...")
+print(
+    "\n[3/6] Building ordered sequences..."
+)
 
 client_loaders = {}
 
-for client_id, (client_x, client_y) in client_data.items():
+# Store labels actually used by each client.
+client_training_labels = {}
+
+
+for client_id, (
+    client_x,
+    client_y,
+) in client_data.items():
 
     # --------------------------------------------------------
-    # Small subset for smoke experiment
+    # Select the exact subset used for training.
     # --------------------------------------------------------
 
-    client_x = client_x[:SAMPLES_PER_CLIENT]
-    client_y = client_y[:SAMPLES_PER_CLIENT]
+    client_x = client_x[
+        :SAMPLES_PER_CLIENT
+    ]
+
+    client_y = client_y[
+        :SAMPLES_PER_CLIENT
+    ]
+
+    client_training_labels[
+        client_id
+    ] = client_y.copy()
 
     # --------------------------------------------------------
-    # Build fixed-length ordered sequences
+    # Build fixed-length ordered sequences.
     # --------------------------------------------------------
 
-    sequence_x, sequence_y = build_sequences_from_arrays(
-        features=client_x,
-        labels=client_y,
-        seq_len=SEQ_LEN,
-        stride=1,
-        label_mode="last",
+    sequence_x, sequence_y = (
+        build_sequences_from_arrays(
+            features=client_x,
+            labels=client_y,
+            seq_len=SEQ_LEN,
+            stride=1,
+            label_mode="last",
+        )
     )
 
     print(
@@ -143,7 +214,7 @@ for client_id, (client_x, client_y) in client_data.items():
     )
 
     # --------------------------------------------------------
-    # Convert to PyTorch tensors
+    # Convert to PyTorch tensors.
     # --------------------------------------------------------
 
     x_tensor = torch.tensor(
@@ -167,14 +238,18 @@ for client_id, (client_x, client_y) in client_data.items():
         shuffle=True,
     )
 
-    client_loaders[client_id] = loader
+    client_loaders[
+        client_id
+    ] = loader
 
 
 # ============================================================
 # 4. CREATE GLOBAL MODEL
 # ============================================================
 
-print("\n[4/6] Creating global model...")
+print(
+    "\n[4/6] Creating global model..."
+)
 
 config = ModelConfig(
     input_dim=X.shape[1],
@@ -182,28 +257,39 @@ config = ModelConfig(
     num_classes=NUM_CLASSES,
 )
 
-global_model = IntrusionModel(config)
+global_model = IntrusionModel(
+    config
+)
 
-print(f"Input dimension : {config.input_dim}")
-print(f"Sequence length : {config.seq_len}")
-print(f"Classes         : {config.num_classes}")
-print("Architecture    : BiGRU + Attention + Transformer")
+print(
+    f"Input dimension : {config.input_dim}"
+)
+
+print(
+    f"Sequence length : {config.seq_len}"
+)
+
+print(
+    f"Classes         : {config.num_classes}"
+)
+
+print(
+    "Architecture    : "
+    "BiGRU + Attention + Transformer"
+)
 
 
 # ============================================================
 # 5. LOAD / VERIFY EXISTING ZKP
 # ============================================================
 
-print("\n[5/6] Loading verified ZKP...")
+print(
+    "\n[5/6] Loading verified ZKP..."
+)
+
 
 # ------------------------------------------------------------
-# We already successfully generated this proof earlier:
-#
-# artifacts/zkp_real_fixed/proof_full_model_fixed_r1.json
-#
-# We do NOT regenerate it here because ezkl witness
-# generation fails for the current NSL-KDD witness/model
-# combination.
+# Verify required ZKP files exist.
 # ------------------------------------------------------------
 
 required_zkp_files = [
@@ -214,19 +300,33 @@ required_zkp_files = [
 ]
 
 for path in required_zkp_files:
+
     if not path.exists():
+
         raise FileNotFoundError(
             f"Required ZKP artifact not found: {path}"
         )
 
-print(f"Proof    : {ZKP_PROOF}")
-print(f"Settings : {ZKP_SETTINGS}")
-print(f"VK       : {ZKP_VK}")
-print(f"SRS      : {ZKP_SRS}")
+
+print(
+    f"Proof    : {ZKP_PROOF}"
+)
+
+print(
+    f"Settings : {ZKP_SETTINGS}"
+)
+
+print(
+    f"VK       : {ZKP_VK}"
+)
+
+print(
+    f"SRS      : {ZKP_SRS}"
+)
 
 
 # ------------------------------------------------------------
-# Create verifier using the exact successful ZKP artifacts.
+# Create ZKP verifier.
 # ------------------------------------------------------------
 
 verifier = ZKPVerifier(
@@ -237,32 +337,40 @@ verifier = ZKPVerifier(
 
 
 # ------------------------------------------------------------
-# Verify the existing proof before starting FL.
+# Verify existing proof before FL.
 # ------------------------------------------------------------
 
-initial_proof_valid = verifier.verify_proof(
-    ZKP_PROOF,
-    client_id="full_model_fixed",
+initial_proof_valid = (
+    verifier.verify_proof(
+        ZKP_PROOF,
+        client_id="full_model_fixed",
+    )
 )
 
 print(
-    f"Existing full-model ZKP verification: "
+    "Existing full-model ZKP verification: "
     f"{initial_proof_valid}"
 )
 
 if not initial_proof_valid:
+
     raise RuntimeError(
         "The existing ZKP proof could not be verified."
     )
 
-print("ZKP verification successful.")
+print(
+    "ZKP verification successful."
+)
 
 
 # ============================================================
 # 6. FEDERATED LEARNING ROUND
 # ============================================================
 
-print("\n[6/6] Running federated round...")
+print(
+    "\n[6/6] Running federated round..."
+)
+
 
 # ------------------------------------------------------------
 # Create FL server with ZKP verifier.
@@ -282,25 +390,128 @@ updates = []
 # CLIENT TRAINING
 # ============================================================
 
-for client_id, train_loader in client_loaders.items():
+for client_id, train_loader in (
+    client_loaders.items()
+):
 
-    print("\n" + "-" * 60)
-    print(f"CLIENT: {client_id}")
-    print("-" * 60)
+    print(
+        "\n" + "-" * 60
+    )
+
+    print(
+        f"CLIENT: {client_id}"
+    )
+
+    print(
+        "-" * 60
+    )
+
+
+    # ========================================================
+    # CLASS WEIGHTS
+    # ========================================================
 
     # --------------------------------------------------------
-    # Create independent local model.
+    # Use the exact labels selected for this client's
+    # 5,000-sample training subset.
     # --------------------------------------------------------
 
-    local_model = IntrusionModel(config)
+    labels_for_weights = torch.tensor(
+        client_training_labels[
+            client_id
+        ],
+        dtype=torch.long,
+    )
 
     # --------------------------------------------------------
-    # IMPORTANT:
-    # No prover is attached here.
+    # Because sequences use label_mode="last", the actual
+    # training labels are sequence_y. We calculate weights
+    # from those labels instead of the raw tabular labels.
+    # --------------------------------------------------------
+
+    sequence_labels = []
+
+    for _, y_batch in train_loader:
+
+        sequence_labels.append(
+            y_batch
+        )
+
+    sequence_labels = torch.cat(
+        sequence_labels
+    )
+
+    class_counts = torch.bincount(
+        sequence_labels,
+        minlength=NUM_CLASSES,
+    ).float()
+
+    # --------------------------------------------------------
+    # Calculate balanced class weights.
     #
-    # Local training is performed normally.
-    # The existing verified ZKP is attached afterwards.
+    # weight_c = N / (C * count_c)
+    #
+    # Classes absent from a client's local data receive
+    # weight 0 because there are no local samples belonging
+    # to those classes.
     # --------------------------------------------------------
+
+    class_weights = torch.zeros(
+        NUM_CLASSES,
+        dtype=torch.float32,
+    )
+
+    present_classes = (
+        class_counts > 0
+    )
+
+    if present_classes.any():
+
+        total_present_samples = (
+            class_counts[
+                present_classes
+            ].sum()
+        )
+
+        number_of_present_classes = (
+            present_classes.sum()
+        )
+
+        class_weights[
+            present_classes
+        ] = (
+            total_present_samples
+            / (
+                class_counts[
+                    present_classes
+                ]
+                * number_of_present_classes
+            )
+        )
+
+    print(
+        "Sequence class counts : "
+        f"{class_counts.tolist()}"
+    )
+
+    print(
+        "Class weights         : "
+        f"{class_weights.tolist()}"
+    )
+
+
+    # ========================================================
+    # CREATE LOCAL MODEL
+    # ========================================================
+
+    local_model = IntrusionModel(
+        config
+    )
+
+
+    # ========================================================
+    # CREATE FEDERATED CLIENT
+    # ========================================================
 
     client = FederatedClient(
         client_id=client_id,
@@ -308,22 +519,29 @@ for client_id, train_loader in client_loaders.items():
         train_loader=train_loader,
         epochs=LOCAL_EPOCHS,
         lr=LEARNING_RATE,
+        class_weights=class_weights,
         device="cpu",
         prover=None,
     )
 
-    # --------------------------------------------------------
-    # LOCAL TRAINING
-    # --------------------------------------------------------
 
-    print("Starting local training...")
+    # ========================================================
+    # LOCAL TRAINING
+    # ========================================================
+
+    print(
+        "Starting local training..."
+    )
 
     update = client.fit(
-        global_parameters=server.get_global_parameters(),
+        global_parameters=(
+            server.get_global_parameters()
+        ),
         round_id=server.current_round,
         model_version=server.model_version,
         witness_data=None,
     )
+
 
     print(
         f"Training loss     : "
@@ -335,44 +553,101 @@ for client_id, train_loader in client_loaders.items():
         f"{update.metrics['train_accuracy']:.4f}"
     )
 
-    # --------------------------------------------------------
+
+    # ========================================================
     # ATTACH EXISTING VERIFIED ZKP
+    # ========================================================
+
     # --------------------------------------------------------
+    # IMPORTANT:
     #
-    # The server's existing verification mechanism expects
-    # update.proof_path.
+    # This proof is the previously generated and successfully
+    # verified model-computation proof.
     #
-    # We reuse the proof that was independently generated
-    # and verified successfully.
+    # It is reused for this integration experiment.
+    # It is NOT cryptographically bound to this client's
+    # newly trained state_dict.
     # --------------------------------------------------------
 
     update.proof_path = ZKP_PROOF
 
     print(
-        f"Verified ZKP attached: {update.proof_path}"
+        "Verified ZKP attached: "
+        f"{update.proof_path}"
     )
 
-    updates.append(update)
+    updates.append(
+        update
+    )
 
 
 # ============================================================
 # SERVER-SIDE ZKP VERIFICATION + FEDAVG
 # ============================================================
 
-print("\n" + "=" * 70)
-print("SERVER: ZKP VERIFICATION + FEDAVG")
-print("=" * 70)
+print(
+    "\n" + "=" * 70
+)
 
-result = server.process_round(updates)
+print(
+    "SERVER: ZKP VERIFICATION + FEDAVG"
+)
+
+print(
+    "=" * 70
+)
+
+
+result = server.process_round(
+    updates
+)
+
+
+# ============================================================
+# SAVE GLOBAL MODEL
+# ============================================================
+
+if result.aggregation_performed:
+
+    GLOBAL_MODEL_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    torch.save(
+        server.model.state_dict(),
+        GLOBAL_MODEL_PATH,
+    )
+
+    print(
+        "\nGlobal model saved to: "
+        f"{GLOBAL_MODEL_PATH}"
+    )
+
+else:
+
+    print(
+        "\nGlobal model was NOT saved because "
+        "aggregation was not performed."
+    )
 
 
 # ============================================================
 # FINAL RESULTS
 # ============================================================
 
-print("\n" + "=" * 70)
-print("FINAL FL + ZKP RESULT")
-print("=" * 70)
+print(
+    "\n" + "=" * 70
+)
+
+print(
+    "FINAL FL + ZKP RESULT"
+)
+
+print(
+    "=" * 70
+)
+
 
 print(
     f"Round                  : "
@@ -404,7 +679,9 @@ print(
     f"{result.model_version_after}"
 )
 
+
 if result.server_eval_metrics:
+
     print(
         f"Server evaluation     : "
         f"{result.server_eval_metrics}"
@@ -415,28 +692,46 @@ if result.server_eval_metrics:
 # FINAL STATUS
 # ============================================================
 
-print("\n" + "=" * 70)
+print(
+    "\n" + "=" * 70
+)
+
 
 if result.aggregation_performed:
 
-    print("SUCCESS: FL + ZKP ROUND COMPLETED")
+    print(
+        "SUCCESS: FL + ZKP ROUND COMPLETED"
+    )
+
+    print(
+        f"Global model checkpoint: "
+        f"{GLOBAL_MODEL_PATH}"
+    )
 
     print(
         "Pipeline:"
     )
 
     print(
-        "Non-IID data -> Local training -> "
-        "ZKP verification -> FedAvg"
+        "Non-IID data -> "
+        "Class-weighted local training -> "
+        "ZKP verification -> "
+        "FedAvg -> "
+        "Global model saved"
     )
 
 else:
 
-    print("WARNING: Aggregation was not performed.")
+    print(
+        "WARNING: Aggregation was not performed."
+    )
 
     print(
         "Rejected clients:",
         result.rejected_clients,
     )
 
-print("=" * 70)
+
+print(
+    "=" * 70
+)

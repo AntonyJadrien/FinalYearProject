@@ -1,0 +1,1288 @@
+<USER_REQUEST>
+You are working on my existing final-year capstone project:
+
+"Privacy-Preserving Federated Network Intrusion Detection with Zero-Knowledge Verification"
+
+IMPORTANT:
+This is an EXISTING working project. Do NOT rewrite it from scratch.
+Do NOT remove or break the existing NSL-KDD implementation.
+Do NOT replace the current model architecture.
+Do NOT delete existing ZKP, FL, preprocessing, evaluation, or UI functionality.
+
+==================================================
+1. CURRENT PROJECT — DO NOT BREAK THIS
+==================================================
+
+The existing project currently uses:
+
+Dataset:
+- NSL-KDD
+- KDDTrain+.txt
+- KDDTest+.txt
+
+Preprocessing:
+- categorical encoding
+- numerical scaling
+- 122 processed input features
+- 5 classes:
+  0 = Normal
+  1 = DoS
+  2 = Probe
+  3 = R2L
+  4 = U2R
+
+Sequence construction:
+- sequence length = 10
+- ordered network connection sequences
+- label_mode = last
+
+Model:
+- Explicit/manual BiGRU
+- Temporal Attention
+- Lightweight Transformer Encoder
+- classifier
+
+Architecture:
+
+Input sequence
+      ↓
+BiGRU
+      ↓
+Temporal Attention
+      ↓
+Transformer Encoder
+      ↓
+Classifier
+      ↓
+5-class prediction
+
+Federated Learning:
+- Non-IID client partitioning
+- Dirichlet alpha = 0.5
+- 5 clients
+- local training
+- FedAvg aggregation
+
+ZKP:
+- ezkl
+- Halo2 backend
+- KZG SRS
+- model computation proof
+- proof verification before accepting client update
+
+Current working ZKP model:
+- artifacts/zkp_real_fixed/
+- full model ZKP verification currently succeeds
+
+Current successful model:
+- input dimension = 122
+- output dimension = 5
+
+Current final evaluation on NSL-KDD test data:
+- Accuracy ≈ 68.83%
+- Weighted F1 ≈ 64.01%
+- Macro F1 ≈ 44%
+
+The current project has already been tested successfully.
+
+DO NOT MODIFY THE EXISTING NSL-KDD PIPELINE UNLESS ABSOLUTELY NECESSARY.
+
+==================================================
+2. NEW GOAL
+==================================================
+
+Add a SECOND DATASET implementation using:
+
+UNSW-NB15
+
+The project should now support TWO separate intrusion-detection experiments:
+
+PAGE / EXPERIMENT 1:
+NSL-KDD
+
+PAGE / EXPERIMENT 2:
+UNSW-NB15
+
+Both should use the same overall research framework:
+
+Dataset
+→ preprocessing
+→ sequence construction
+→ Non-IID client partitioning
+→ BiGRU
+→ Temporal Attention
+→ Transformer Encoder
+→ local training
+→ Zero-Knowledge verification
+→ FedAvg
+→ global model
+→ evaluation
+→ prediction/demo
+
+IMPORTANT:
+
+These are TWO DATASET-SPECIFIC EXPERIMENTS.
+
+DO NOT blindly combine NSL-KDD and UNSW-NB15 into one training dataset.
+
+They have different:
+- feature definitions
+- feature dimensions
+- attack taxonomies
+- preprocessing requirements
+- number of output classes
+
+Therefore they must have separate:
+- preprocessors
+- sequence datasets
+- models/configurations where dimensions differ
+- FL runs
+- ZKP artifacts
+- evaluation results
+
+But they should share reusable infrastructure wherever possible.
+
+==================================================
+3. UNSW-NB15 DATASET
+==================================================
+
+I have already downloaded the UNSW-NB15 files.
+
+The downloaded dataset may contain files such as:
+
+UNSW-NB15_1.csv
+UNSW-NB15_2.csv
+UNSW-NB15_3.csv
+UNSW-NB15_4.csv
+
+and potentially:
+
+UNSW_NB15_training-set.csv
+UNSW_NB15_testing-set.csv
+
+or other supporting files such as:
+
+UNSW-NB15_features.csv
+UNSW-NB15_GT.csv
+UNSW-NB15_LIST_EVENTS.csv
+The UNSW-NB15 description.pdf
+
+FIRST inspect the actual files available in the repository/data directory.
+
+DO NOT assume filenames.
+
+Determine which files are:
+- training data
+- testing data
+- feature metadata
+- labels/ground truth
+
+Prefer the official predefined training/testing split if it is available.
+
+If only the four partitioned CSV files are available, inspect their columns and determine how the official dataset should be used.
+
+Do NOT duplicate or unnecessarily copy hundreds of MB of data.
+
+Add the dataset to an appropriate ignored/raw-data directory if necessary.
+
+Update .gitignore so large dataset files are NOT committed to Git.
+
+==================================================
+4. UNSW-NB15 LABELS
+==================================================
+
+UNSW-NB15 has its own attack taxonomy.
+
+DO NOT rename its attack classes to NSL-KDD classes.
+
+DO NOT artificially map:
+- Fuzzers → DoS
+- Exploits → R2L
+- Shellcode → U2R
+etc.
+
+unless there is a scientifically justified reason and it is explicitly documented.
+
+For the UNSW-NB15 experiment, preserve the dataset's own attack categories.
+
+The model should use the actual UNSW-NB15 class labels.
+
+The UI must display the actual UNSW-NB15 classes.
+
+The exact classes should be determined from the downloaded data and documented.
+
+If using the official 10-class classification setup, use:
+
+Normal
+Fuzzers
+Analysis
+Backdoors
+DoS
+Exploits
+Generic
+Reconnaissance
+Shellcode
+Worms
+
+But FIRST verify that these labels are actually present in the selected training/testing files.
+
+Do not assume.
+
+==================================================
+5. DATA PREPROCESSING
+==================================================
+
+Create a dedicated UNSW-NB15 preprocessing module.
+
+Do NOT reuse the NSL-KDD preprocessing blindly.
+
+The UNSW-NB15 preprocessing pipeline should:
+
+1. Load UNSW-NB15 data
+2. Identify feature columns
+3. Identify target label
+4. Remove non-feature metadata columns where appropriate
+5. Handle categorical columns correctly
+6. Handle numerical columns correctly
+7. Handle missing/infinite values
+8. Encode categorical features
+9. Scale numerical features
+10. Produce a clean numerical feature matrix
+11. Encode labels consistently
+12. Save the preprocessing configuration if required for inference
+
+IMPORTANT:
+
+Fit preprocessing ONLY on the training data.
+
+Then transform validation/test data using the training-fitted preprocessing.
+
+NEVER fit the scaler/encoder separately on the test set.
+
+Avoid test leakage.
+
+Use:
+
+training data
+    ↓
+fit encoder/scaler
+    ↓
+transform training
+
+testing data
+    ↓
+transform using SAME fitted encoder/scaler
+
+The final processed feature dimension may be different from the NSL-KDD 122 dimensions.
+
+That is EXPECTED.
+
+Do not force UNSW-NB15 into 122 features just to match NSL-KDD.
+
+==================================================
+6. SEQUENCE CONSTRUCTION
+==================================================
+
+The existing architecture uses:
+
+sequence length = 10
+
+Continue using this conceptual approach for UNSW-NB15.
+
+IMPORTANT SCIENTIFIC POINT:
+
+UNSW-NB15 is also a tabular network-flow dataset.
+
+Do NOT claim that its columns are temporal sequences.
+
+Instead:
+
+"Network-flow records are grouped into ordered fixed-length sequences before being passed to the sequential model."
+
+Reuse the existing sequence-building infrastructure if possible.
+
+However, make sure:
+- sequences do not cross client boundaries
+- labels are assigned consistently
+- incomplete sequences are handled correctly
+
+Use the same sequence policy as NSL-KDD where scientifically appropriate.
+
+Document this clearly.
+
+==================================================
+7. MODEL
+==================================================
+
+Use the SAME CORE MODEL ARCHITECTURE:
+
+BiGRU
+→ Temporal Attention
+→ Lightweight Transformer Encoder
+→ Classifier
+
+The existing manual BiGRU implementation MUST be preserved because it was specifically implemented to make the model compatible with ezkl/ZKP.
+
+DO NOT replace it with:
+
+nn.GRU(..., bidirectional=True)
+
+unless you have first proven that the replacement is compatible with the current ZKP pipeline.
+
+The UNSW-NB15 model will likely require a different input dimension and output dimension.
+
+Therefore create a dataset-specific model configuration.
+
+For example:
+
+NSL-KDD:
+input_dim = 122
+num_classes = 5
+
+UNSW-NB15:
+input_dim = determined after preprocessing
+num_classes = determined from labels
+
+The internal architecture should remain conceptually the same.
+
+Only dimensions that must change should change.
+
+Architecture:
+
+UNSW-NB15 sequence
+        ↓
+Manual BiGRU
+        ↓
+Temporal Attention
+        ↓
+Lightweight Transformer Encoder
+        ↓
+Classification Head
+        ↓
+UNSW-NB15 attack class
+
+==================================================
+8. FEDERATED LEARNING
+==================================================
+
+Implement UNSW-NB15 federated learning using the same FL framework.
+
+Use:
+
+5 clients
+
+Non-IID data partitioning
+
+Dirichlet partitioning
+
+alpha = 0.5
+
+local training
+
+FedAvg
+
+weighted by number of client samples.
+
+Conceptually:
+
+UNSW-NB15 training data
+        ↓
+Non-IID partition
+        ↓
+Client 1
+Client 2
+Client 3
+Client 4
+Client 5
+        ↓
+Local model training
+        ↓
+ZKP verification
+        ↓
+Server
+        ↓
+FedAvg
+        ↓
+UNSW-NB15 Global Model
+
+Do NOT mix NSL-KDD client updates with UNSW-NB15 client updates.
+
+Each dataset must have its own FL experiment.
+
+==================================================
+9. ZKP FOR UNSW-NB15
+==================================================
+
+THIS IS VERY IMPORTANT.
+
+The existing NSL-KDD ZKP artifacts cannot simply be reused for the UNSW-NB15 model if the model input/output dimensions or weights differ.
+
+Create a NEW ZKP circuit/artifact for the UNSW-NB15 model.
+
+Use the existing successful ZKP implementation as the template.
+
+Expected flow:
+
+UNSW-NB15 PyTorch model
+        ↓
+ONNX export
+        ↓
+ezkl circuit compilation
+        ↓
+settings
+        ↓
+SRS
+        ↓
+witness
+        ↓
+proof
+        ↓
+verification
+
+Store UNSW-NB15 ZKP artifacts separately, for example:
+
+artifacts/
+    zkp_nsl_kdd/
+        ...
+
+    zkp_unsw_nb15/
+        ...
+
+DO NOT overwrite:
+
+artifacts/zkp_real_fixed/
+
+unless you are certain it is only an NSL-KDD artifact and the naming is preserved.
+
+The UNSW proof should be independently verifiable.
+
+The server flow should remain:
+
+1. Validate client update structure
+2. Validate model version / round
+3. Validate state_dict structure and numerical sanity
+4. Verify ZKP
+5. Accept valid update
+6. Reject invalid proof
+7. Aggregate accepted updates using FedAvg
+
+IMPORTANT ZKP CLAIM:
+
+Do NOT claim that the current ZKP proves the client "trained honestly."
+
+The proof only proves the computation encoded in the circuit.
+
+The current architecture should be described as:
+
+"ZKP verification provides cryptographic verification of the circuit-defined model computation before a client update is accepted."
+
+Do not claim the proof automatically detects:
+- poisoning
+- malicious clients
+- dishonest training
+- backdoors
+
+unless an explicit mechanism for that is implemented.
+
+Also document whether the proof is cryptographically bound to the exact submitted client state_dict.
+
+Do NOT falsely claim this if it is not implemented.
+
+==================================================
+10. IMPORTANT ZKP COMPATIBILITY REQUIREMENT
+==================================================
+
+The existing project had ezkl compatibility issues with PyTorch's built-in bidirectional GRU.
+
+The current manual BiGRU was specifically introduced because it successfully works with the full:
+
+BiGRU + Attention + Transformer
+
+model.
+
+Therefore:
+
+DO NOT replace or simplify the manual BiGRU without testing ZKP compatibility.
+
+For UNSW-NB15:
+
+First make sure the normal PyTorch forward pass works.
+
+Then export to ONNX.
+
+Then test ezkl circuit compilation.
+
+Then witness generation.
+
+Then proof generation.
+
+Then verification.
+
+Do not proceed to UI until this works.
+
+Required final test:
+
+UNSW-NB15 full model
+→ ZKP proof generated
+→ ZKP verification = True
+
+==================================================
+11. TRAINING
+==================================================
+
+Create a dedicated UNSW-NB15 training/FL script.
+
+Do not make the NSL-KDD script depend on UNSW-NB15.
+
+For example:
+
+run_fl_nsl_kdd.py
+
+and
+
+run_fl_unsw_nb15.py
+
+or equivalent clean naming.
+
+The UNSW script should print:
+
+Dataset:
+UNSW-NB15
+
+Number of clients:
+5
+
+Dirichlet alpha:
+0.5
+
+Training samples:
+...
+
+Input dimension:
+...
+
+Sequence length:
+10
+
+Number of classes:
+...
+
+Class names:
+...
+
+Client distributions:
+...
+
+Local training loss:
+...
+
+Local training accuracy:
+...
+
+ZKP verification:
+True/False
+
+Accepted clients:
+...
+
+Rejected clients:
+...
+
+Aggregated samples:
+...
+
+Global model version:
+...
+
+Save final model to something like:
+
+artifacts/global_model_unsw_nb15.pt
+
+Do not overwrite:
+
+artifacts/global_model.pt
+
+which belongs to NSL-KDD.
+
+==================================================
+12. CLASS IMBALANCE
+==================================================
+
+UNSW-NB15 may also have class imbalance.
+
+Before training:
+
+calculate and print class distributions for:
+- global training data
+- each client
+- sequence-level data
+
+Do not blindly use extreme class weights.
+
+If class weights are used:
+- ensure absent classes can be handled safely
+- do not produce NaN/Inf
+- document the strategy
+
+If oversampling is used:
+- apply it ONLY to local training data
+- never oversample the test set
+- do not alter test distribution
+
+The evaluation test set must remain untouched.
+
+==================================================
+13. EVALUATION
+==================================================
+
+Create a separate UNSW-NB15 evaluation script.
+
+Example:
+
+evaluate_unsw_nb15.py
+
+It should load:
+
+artifacts/global_model_unsw_nb15.pt
+
+Then:
+
+1. Load UNSW-NB15 testing data
+2. Apply training-fitted preprocessing
+3. Build test sequences
+4. Run inference
+5. Calculate:
+
+Accuracy
+Precision
+Recall
+F1-score
+
+Also report:
+
+Macro Precision
+Macro Recall
+Macro F1
+Weighted Precision
+Weighted Recall
+Weighted F1
+
+Generate:
+
+Classification Report
+Confusion Matrix
+
+Most importantly, report per-class performance.
+
+For example:
+
+Class | Precision | Recall | F1 | Support
+
+Do not report only accuracy.
+
+Because intrusion datasets are imbalanced, macro F1 and per-class recall are important.
+
+==================================================
+14. DO NOT FAKE RESULTS
+==================================================
+
+This is a research project.
+
+Do NOT:
+- hardcode predictions
+- modify predictions to look better
+- remove difficult samples from test data
+- change labels
+- fabricate accuracy
+- fabricate ZKP verification
+- use training data as test data
+- leak test information into preprocessing
+- hide poor minority-class results
+
+If the model performs poorly on some classes, report it honestly.
+
+==================================================
+15. UI / SECOND PAGE
+==================================================
+
+The project should have TWO clearly separated dataset pages.
+
+PAGE 1:
+
+NSL-KDD IDS
+
+Show:
+- dataset information
+- 5 classes
+- preprocessing
+- model architecture
+- FL status
+- ZKP status
+- global model
+- evaluation
+- predictions
+
+PAGE 2:
+
+UNSW-NB15 IDS
+
+Show:
+- dataset information
+- UNSW-NB15 attack classes
+- preprocessing
+- model architecture
+- FL status
+- ZKP status
+- global model
+- evaluation
+- predictions
+
+The UI should make it obvious that these are:
+
+TWO DATASETS
+using
+ONE COMMON PRIVACY-PRESERVING IDS FRAMEWORK.
+
+Do NOT make them look like two unrelated applications.
+
+Suggested navigation:
+
+------------------------------------------------
+Privacy-Preserving Federated IDS
+------------------------------------------------
+
+Dashboard
+
+Datasets
+    ├── NSL-KDD
+    └── UNSW-NB15
+
+Federated Learning
+Zero-Knowledge Verification
+Model Evaluation
+Live / Inference Demo
+------------------------------------------------
+
+If the current Streamlit application already has a navigation system, extend it rather than rebuilding it.
+
+==================================================
+16. UNSW-NB15 PREDICTION PAGE
+==================================================
+
+Create a dedicated UNSW-NB15 prediction/inference page.
+
+It should:
+
+1. Load the trained UNSW-NB15 global model
+2. Load the correct UNSW-NB15 preprocessing configuration
+3. Accept a valid UNSW-NB15 feature record or CSV
+4. Apply preprocessing
+5. Construct the required sequence
+6. Run inference
+7. Display:
+
+Predicted class
+Confidence/probability
+Class probabilities
+
+Example:
+
+Prediction:
+DoS
+
+Confidence:
+82.4%
+
+Class probabilities:
+Normal       4.2%
+Fuzzers      2.1%
+Analysis     1.3%
+DoS         82.4%
+...
+
+Use the ACTUAL class names from UNSW-NB15.
+
+Do not create fake input features.
+
+If manual feature entry is technically impractical because of the number of features, provide CSV upload using a valid UNSW-NB15 row/sample.
+
+==================================================
+17. LIVE TRAFFIC DEMO
+==================================================
+
+DO NOT falsely claim that raw live packets can directly be passed into the UNSW-NB15 model.
+
+The current model expects UNSW-NB15 feature representations, not raw Ethernet packets.
+
+Therefore:
+
+If implementing a live traffic page, clearly separate:
+
+LIVE TRAFFIC MONITORING
+
+from
+
+DATASET MODEL INFERENCE.
+
+For live monitoring:
+
+- capture safe local traffic
+- display packet/flow information
+- show protocol/source/destination/ports where available
+
+Only run model prediction if a valid feature-extraction pipeline converts the live traffic into the exact feature representation expected by the UNSW-NB15 model.
+
+Do NOT create arbitrary mappings from packet fields to UNSW-NB15 features just to make a prediction appear.
+
+If exact feature extraction is not implemented, clearly label the live page as:
+
+"Live Traffic Monitor"
+
+and use the dataset inference page for actual ML predictions.
+
+==================================================
+18. RESEARCH ARCHITECTURE
+==================================================
+
+The final conceptual architecture should be:
+
+                    COMMON FRAMEWORK
+                          |
+          -----------------------------------
+          |                                 |
+      NSL-KDD                         UNSW-NB15
+          |                                 |
+ Dataset-specific                    Dataset-specific
+ preprocessing                      preprocessing
+          |                                 |
+ Sequence construction               Sequence construction
+          |                                 |
+ Non-IID partition                   Non-IID partition
+          |                                 |
+ BiGRU + Attention + Transformer    BiGRU + Attention + Transformer
+          |                                 |
+ Local client training               Local client training
+          |                                 |
+ ZKP verification                    ZKP verification
+          |                                 |
+ FedAvg                              FedAvg
+          |                                 |
+ NSL-KDD Global Model               UNSW Global Model
+          |                                 |
+ NSL-KDD Evaluation                 UNSW Evaluation
+          |                                 |
+ NSL-KDD Predictions                UNSW Predictions
+
+This is the architecture we want.
+
+==================================================
+19. RESEARCH NOVELTY / PROJECT STORY
+==================================================
+
+The project should NOT claim:
+
+"We invented intrusion detection."
+
+That is false.
+
+The research contribution is the combination/framework:
+
+A privacy-preserving Non-IID federated intrusion detection framework with zero-knowledge verification, evaluated across both a legacy benchmark (NSL-KDD) and a contemporary network intrusion dataset (UNSW-NB15).
+
+The two datasets demonstrate that the framework is not tied to a single benchmark.
+
+The research questions can include:
+
+RQ1:
+Can federated learning train an intrusion detection model without centralizing client data?
+
+RQ2:
+Can zero-knowledge verification provide cryptographic verification of the model computation before client updates are aggregated?
+
+RQ3:
+How does the framework perform across datasets with different feature spaces and attack taxonomies?
+
+RQ4:
+How does Non-IID data distribution affect local and global intrusion detection performance?
+
+==================================================
+20. CODE ORGANIZATION
+==================================================
+
+Keep the existing structure.
+
+Add clean UNSW-specific modules where necessary.
+
+Possible structure:
+
+src/
+    data/
+        preprocessing.py
+        sequence_builder.py
+        non_iid_partition.py
+
+        unsw_preprocessing.py
+        unsw_config.py
+
+    models/
+        bigru.py
+        attention.py
+        transformer.py
+        intrusion_model.py
+        config.py
+
+    federated/
+        client.py
+        server.py
+        fedavg.py
+        validation.py
+        client_update.py
+
+    zkp/
+        prover.py
+        verifier.py
+
+scripts/
+    run_fl_nsl_kdd.py
+    run_fl_unsw_nb15.py
+    evaluate_nsl_kdd.py
+    evaluate_unsw_nb15.py
+
+artifacts/
+    global_model.pt
+    global_model_unsw_nb15.pt
+
+    zkp_real_fixed/
+    zkp_unsw_nb15/
+
+data/
+    raw/
+        NSL-KDD files
+        UNSW-NB15 files
+
+Do not create duplicate versions of existing modules unnecessarily.
+
+Reuse common components when possible.
+
+==================================================
+21. CONFIGURATION
+==================================================
+
+Avoid hardcoding dataset-specific settings throughout the code.
+
+Create clear configuration for:
+
+NSL-KDD:
+- input_dim = 122
+- num_classes = 5
+- sequence_length = 10
+
+UNSW-NB15:
+- input_dim = detected after preprocessing
+- num_classes = detected from labels
+- sequence_length = 10
+
+Shared:
+- num_clients = 5
+- Dirichlet alpha = 0.5
+- seed = 42
+- local epochs = configurable
+- learning rate = configurable
+
+==================================================
+22. TESTING
+==================================================
+
+Do NOT run extremely expensive full test suites repeatedly.
+
+First create focused tests for:
+
+1. UNSW data loading
+2. preprocessing
+3. label encoding
+4. feature dimension
+5. sequence construction
+6. Non-IID partition
+7. model forward pass
+8. model output shape
+9. ONNX export
+10. ezkl circuit compilation
+11. ZKP proof generation
+12. ZKP verification
+13. FedAvg
+14. end-to-end UNSW smoke test
+
+Expected model output:
+
+[number_of_samples, number_of_classes]
+
+Expected sequence input:
+
+[number_of_samples, 10, input_dim]
+
+Use small subsets for unit/smoke tests.
+
+Only run the full UNSW experiment after the small tests pass.
+
+==================================================
+23. PERFORMANCE / COMPUTATION
+==================================================
+
+The UNSW-NB15 CSV files are large.
+
+Do not repeatedly load all large CSV files unnecessarily.
+
+Use:
+- efficient pandas operations
+- chunking if necessary
+- caching where appropriate
+- small subsets for debugging
+
+Do not create massive duplicated datasets in memory if avoidable.
+
+The final training experiment can use a configurable subset first.
+
+For example:
+
+DEBUG_MODE = True
+
+with a small subset.
+
+Then:
+
+DEBUG_MODE = False
+
+for the full experiment.
+
+Do not silently use only a tiny subset and present it as the full dataset.
+
+Always print the actual number of samples used.
+
+==================================================
+24. DOCUMENTATION
+==================================================
+
+Update README.md with a new section:
+
+UNSW-NB15 Experiment
+
+Explain:
+
+- why UNSW-NB15 was added
+- dataset characteristics
+- feature preprocessing
+- attack classes
+- sequence construction
+- model
+- Non-IID FL
+- ZKP
+- FedAvg
+- evaluation
+
+Also explain:
+
+NSL-KDD and UNSW-NB15 are separate experiments under the same framework.
+
+Do not claim their feature spaces are identical.
+
+Add a comparison table:
+
+| Property | NSL-KDD | UNSW-NB15 |
+|----------|---------|-----------|
+| Dataset type | ... | ... |
+| Input features | 122 after preprocessing | determined |
+| Classes | 5 | determined |
+| Sequence length | 10 | 10 |
+| Clients | 5 | 5 |
+| Dirichlet α | 0.5 | 0.5 |
+| Model | BiGRU + Attention + Transformer | same |
+| FL | FedAvg | FedAvg |
+| ZKP | ezkl/Halo2 | ezkl/Halo2 |
+
+Only fill values that are actually verified.
+
+==================================================
+25. IMPORTANT SCIENTIFIC LANGUAGE
+==================================================
+
+Use these descriptions:
+
+Federated Learning:
+"Training is performed locally at clients and model updates are aggregated using FedAvg without centralizing the client training data."
+
+ZKP:
+"Zero-knowledge verification is used as a cryptographic verification layer for the computation represented by the deployed model circuit before a client update is accepted."
+
+BiGRU:
+"Captures contextual information from both forward and backward directions of the ordered network-flow sequence."
+
+Attention:
+"Assigns higher importance to informative sequence positions."
+
+Transformer:
+"Models relationships between the sequence representations using self-attention."
+
+Non-IID:
+"Clients receive different class distributions to simulate heterogeneous network environments."
+
+Do not claim:
+- ZKP detects attacks
+- ZKP guarantees honest training
+- FL automatically guarantees privacy
+- Transformer automatically increases accuracy
+- the combination is superior without experimental evidence
+
+==================================================
+26. FINAL ACCEPTANCE CRITERIA
+==================================================
+
+Do not consider the implementation complete until ALL of these are true:
+
+[ ] Existing NSL-KDD pipeline still works.
+
+[ ] Existing NSL-KDD ZKP verification still works.
+
+[ ] UNSW-NB15 data is correctly loaded.
+
+[ ] UNSW training/test split is correctly identified.
+
+[ ] UNSW preprocessing works.
+
+[ ] No test leakage occurs.
+
+[ ] UNSW feature dimension is documented.
+
+[ ] UNSW classes are correctly identified.
+
+[ ] UNSW sequences are created correctly.
+
+[ ] UNSW Non-IID partition works.
+
+[ ] UNSW model forward pass works.
+
+[ ] UNSW model uses:
+    BiGRU + Attention + Transformer.
+
+[ ] UNSW ONNX export works.
+
+[ ] UNSW ezkl circuit compilation works.
+
+[ ] UNSW witness generation works.
+
+[ ] UNSW proof generation works.
+
+[ ] UNSW proof verification returns TRUE.
+
+[ ] UNSW local client training works.
+
+[ ] UNSW FedAvg aggregation works.
+
+[ ] UNSW global model is saved separately.
+
+[ ] UNSW test evaluation works.
+
+[ ] Accuracy is reported.
+
+[ ] Macro F1 is reported.
+
+[ ] Weighted F1 is reported.
+
+[ ] Per-class precision/recall/F1 is reported.
+
+[ ] Confusion matrix is generated.
+
+[ ] UNSW UI page works.
+
+[ ] NSL-KDD UI page still works.
+
+[ ] Dataset navigation works.
+
+[ ] No fake predictions are used.
+
+[ ] No fake ZKP results are used.
+
+[ ] README is updated.
+
+[ ] Tests are added.
+
+==================================================
+27. WORK STYLE — VERY IMPORTANT
+==================================================
+
+Before changing code:
+
+1. Inspect the existing repository.
+2. Inspect the existing NSL-KDD implementation.
+3. Inspect the existing Streamlit/UI implementation.
+4. Inspect the current ZKP implementation.
+5. Inspect the downloaded UNSW-NB15 files.
+6. Determine the actual columns and labels.
+7. Make a short implementation plan.
+8. Then implement incrementally.
+
+Do NOT make a huge destructive rewrite.
+
+After each major module:
+- run a focused test
+- fix errors
+- continue
+
+At the end:
+- run focused tests
+- run UNSW smoke experiment
+- verify ZKP
+- run evaluation
+- verify UI
+- report exactly what was changed.
+
+==================================================
+28. FINAL REPORT TO ME
+==================================================
+
+When finished, give me a concise report containing:
+
+1. Files added
+2. Files modified
+3. UNSW-NB15 input feature count
+4. Number of classes
+5. Class names
+6. Number of clients
+7. Dirichlet alpha
+8. Sequence length
+9. Model architecture
+10. ZKP verification result
+11. FL aggregation result
+12. Final test accuracy
+13. Macro F1
+14. Weighted F1
+15. Any limitations/errors
+16. How to run the NSL-KDD page
+17. How to run the UNSW-NB15 page
+18. Exact commands used to run the experiment
+
+MOST IMPORTANT:
+
+PRESERVE THE EXISTING WORKING NSL-KDD + FL + ZKP SYSTEM.
+
+ADD UNSW-NB15 AS A SECOND DATASET-SPECIFIC EXPERIMENT.
+
+DO NOT TURN THIS INTO TWO UNRELATED PROJECTS.
+
+DO NOT MERGE THE TWO DATASETS.
+
+USE THE SAME CORE RESEARCH FRAMEWORK WITH DATASET-SPECIFIC PREPROCESSING, MODEL DIMENSIONS, CLASSIFICATION HEADS, FL EXPERIMENTS, AND ZKP ARTIFACTS.
+
+START BY INSPECTING THE CURRENT REPOSITORY AND THE DOWNLOADED UNSW-NB15 FILES.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-10-03T21:02:14+05:30.
+
+The user's current state is as follows:
+Active Document: c:\Users\anton\federated-intrusion-detection\run_experiments_r2.py (LANGUAGE_PYTHON)
+Cursor is on line: 1
+Other open documents:
+- c:\Users\anton\federated-intrusion-detection\run_experiments_r2.py (LANGUAGE_PYTHON)
+Browser State:
+  Page 3EB49468711D68E6194416EB54CADE24 (Federated NIDS — Cryptographic Intrusion Detection) - http://localhost:5173/ [ACTIVE]
+    Viewport: 1536x730, Page Height: 729
+</ADDITIONAL_METADATA>

@@ -176,3 +176,133 @@ class SequenceBuilder:
             stride=self.stride,
             label_mode=self.label_mode,
         )
+
+
+def build_grouped_unsw_sequences(
+    features: np.ndarray,
+    labels: np.ndarray,
+    proto: np.ndarray,
+    service: np.ndarray,
+    seq_len: int = 10,
+    stride: int = 1,
+    label_mode: Literal["last", "majority", "mode"] = "mode",
+) -> tuple[np.ndarray, np.ndarray]:
+    """Construct sequences within (proto, service) session boundaries for UNSW-NB15.
+
+    1. Records are grouped by (proto, service) tuples.
+    2. Original arrival ordering is strictly preserved within each group.
+    3. Windows of length seq_len are constructed with stride.
+    4. If label_mode in ('mode', 'majority'), window label is the majority class.
+       If label_mode == 'last', window label is the final record.
+    5. Sequences never cross (proto, service) session boundaries.
+    """
+    import pandas as pd
+
+    mode = "majority" if label_mode in ("majority", "mode") else "last"
+    keys = [f"{p}_{s}" for p, s in zip(proto, service)]
+    df_idx = pd.DataFrame({"key": keys, "idx": np.arange(len(labels))})
+
+    seq_x_list: list[np.ndarray] = []
+    seq_y_list: list[np.ndarray] = []
+
+    for _, group in df_idx.groupby("key", sort=False):
+        grp_len = len(group)
+        if grp_len >= seq_len:
+            grp_indices = group["idx"].values
+            gx = features[grp_indices]
+            gy = labels[grp_indices]
+            sx, sy = build_sequences_from_arrays(
+                features=gx,
+                labels=gy,
+                seq_len=seq_len,
+                stride=stride,
+                label_mode=mode,
+            )
+            if len(sy) > 0:
+                seq_x_list.append(sx)
+                seq_y_list.append(sy)
+
+    if len(seq_x_list) == 0:
+        return (
+            np.empty((0, seq_len, features.shape[1]), dtype=np.float32),
+            np.empty((0,), dtype=np.int64),
+        )
+
+    return np.concatenate(seq_x_list, axis=0), np.concatenate(seq_y_list, axis=0)
+
+
+def oversample_local_client_sequences(
+    seq_x: np.ndarray,
+    seq_y: np.ndarray,
+    oversampling_ratio: float = 0.25,
+    max_samples_per_class: int = 1500,
+    num_classes: int = 10,
+    class_names: dict[int, str] | None = None,
+    seed: int = 42,
+) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Controlled minority oversampling strictly inside local client training sequences.
+
+    For each class present in the client:
+        target_count = min(int(max_class_count * oversampling_ratio), max_samples_per_class)
+        If current_count < target_count:
+            Keep all original samples
+            Sample (target_count - current_count) with replacement
+            Concatenate
+    Classes absent in this client remain absent (0 samples).
+    Never downsamples majority classes.
+
+    Returns:
+        new_x: Oversampled feature sequences
+        new_y: Oversampled label sequence array
+        stats: Dictionary of per-class before/after counts and multipliers
+    """
+    rng = np.random.default_rng(seed)
+    unique_classes, orig_counts = np.unique(seq_y, return_counts=True)
+    count_dict = dict(zip(unique_classes, orig_counts))
+    max_class_count = max(orig_counts) if len(orig_counts) > 0 else 0
+
+    new_x_list: list[np.ndarray] = []
+    new_y_list: list[np.ndarray] = []
+    stats: dict[str, dict[str, int | float]] = {}
+
+    for c in range(num_classes):
+        c_label = class_names.get(c, str(c)) if class_names else str(c)
+        orig_c = int(count_dict.get(c, 0))
+        if orig_c == 0:
+            stats[c_label] = {"before": 0, "after": 0, "multiplier": 0.0}
+            continue
+
+        c_indices = np.where(seq_y == c)[0]
+        # Calculate target count
+        target_c = min(int(max_class_count * oversampling_ratio), max_samples_per_class)
+        target_c = max(orig_c, target_c)  # Never reduce existing samples
+
+        # Keep all original samples
+        selected_indices = list(c_indices)
+
+        # Oversample minority if needed
+        needed = target_c - orig_c
+        if needed > 0:
+            oversampled_idx = rng.choice(c_indices, size=needed, replace=True)
+            selected_indices.extend(oversampled_idx)
+
+        new_x_list.append(seq_x[selected_indices])
+        new_y_list.append(seq_y[selected_indices])
+
+        mult = len(selected_indices) / orig_c
+        stats[c_label] = {
+            "before": orig_c,
+            "after": len(selected_indices),
+            "multiplier": round(float(mult), 2),
+        }
+
+    new_x = np.concatenate(new_x_list, axis=0)
+    new_y = np.concatenate(new_y_list, axis=0)
+
+    # Shuffle training sequences so mini-batches are well-mixed
+    perm = rng.permutation(len(new_y))
+    new_x = new_x[perm]
+    new_y = new_y[perm]
+
+    return new_x, new_y, stats
+

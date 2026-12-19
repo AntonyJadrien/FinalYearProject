@@ -27,7 +27,7 @@ class TestModelConfig(unittest.TestCase):
     def test_default_config(self) -> None:
         """Test default config parameters."""
         config = ModelConfig()
-        self.assertEqual(config.input_dim, 41)
+        self.assertEqual(config.input_dim, 122)
         self.assertEqual(config.seq_len, 10)
         self.assertEqual(config.proj_dim, 64)
         self.assertEqual(config.hidden_dim, 64)
